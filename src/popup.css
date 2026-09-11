@@ -314,6 +314,16 @@ body {
     font-variant-numeric: tabular-nums;
 }
 
+.load-stat {
+    flex: none;
+    font-size: 10px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    cursor: help;
+}
+
+.load-stat.is-slow { color: var(--danger-text); }
+
 .refresh-btn { padding: 3px 7px; font-size: 11px; }
 .refresh-btn[data-busy="true"] { opacity: 0.55; pointer-events: none; }
 

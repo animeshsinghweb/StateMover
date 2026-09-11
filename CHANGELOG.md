@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.3
+
+**Removes the stall that made the popup take seconds to show anything.**
+
+- `chrome.storage.sync` is gone from the extension entirely. It existed only to migrate a key list from 1.1, but it sat on the startup path and ran on every site with no saved selection. Sync storage talks to the browser's sync machinery, and on a profile that is signed out, throttled or offline that call can block for many seconds with nothing to show for it. With sync storage unresponsive, 1.2.0 never rendered the key list at all; without it, the list is up in about 20ms.
+- Each site's cached key list is now its own storage entry, so opening the popup no longer deserialises every other site's list to find one.
+- The popup reports its own timing. The status line shows the version and how long the last load took, and hovering it breaks that down by step: finding the tab, reading the saved selection, the cached list, and reading the page. A load over a second is highlighted.
+
+Reading the page still means injecting a snippet into it, which is as fast as the page allows and no faster. The timing breakdown now says when that is what you are waiting for.
+
 ## 1.2.2
 
 **The action buttons no longer sit below the fold.**

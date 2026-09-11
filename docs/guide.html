@@ -188,6 +188,9 @@ present get overwritten.</p>
 <h3>Nothing happens on a page you control</h3>
 <p>A few sites block storage access from injected scripts through their content security policy or a sandboxed context. State Mover reports what it can, but it cannot get around a page that refuses to hand over its storage.</p>
 
+<h3>Working out where the time went</h3>
+<p>The status line under the key list shows the version and how long the last load took. Hover it for a breakdown by step. Reading storage means running a snippet inside the page, so if <strong>read the page</strong> dominates, the page is busy and there is nothing the extension can do to hurry it - though the remembered list means you are not staring at an empty popup while it finishes.</p>
+
 <h3>"This page is not responding"</h3>
 <p>State Mover reads storage by running a snippet inside the page, so a page whose main thread is tied up cannot answer until it frees up. Rather than sit there, the popup gives up after a few seconds and offers <strong>Try again</strong>. Heavy pages under load, and pages still loading, are the usual causes.</p>
 

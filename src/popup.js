@@ -6,11 +6,10 @@ const api = globalThis.browser ?? globalThis.chrome;
 const MAGIC_KEY = "__localStorageTransfer__";
 const PAYLOAD_VERSION = 2;
 const ORIGIN_SELECTIONS_KEY = "stateMoverOriginSelections";
-const KEY_CACHE_KEY = "stateMoverKeyCache";
+const KEY_CACHE_PREFIX = "stateMoverKeys:";
+const KEY_CACHE_INDEX = "stateMoverKeyIndex";
 const KEY_CACHE_ORIGINS = 25;
 const KEY_CACHE_PER_ORIGIN = 500;
-const MIGRATED_KEY = "stateMoverLegacyMigrated";
-const LEGACY_SYNC_KEYS = ["stateMoverKeys", "stateMoverLocalKeys", "stateMoverSessionKeys"];
 const AREAS = ["local", "session"];
 
 // A page whose main thread is busy answers an injected script late or not at
@@ -46,6 +45,7 @@ const ui = {
     loadFile: el("loadFileBtn"),
     fileInput: el("fileInput"),
     listNote: el("listNote"),
+    loadStat: el("loadStat"),
     refresh: el("refreshBtn"),
     toast: el("toast"),
 };
@@ -238,6 +238,29 @@ function setNote(message, plain = false) {
     ui.listNote.hidden = false;
 }
 
+const marks = {};
+// Reset per load, so Refresh times the refresh rather than the whole session.
+let loadStartedAt = performance.now();
+let firstLoad = true;
+const since = () => Math.round(performance.now() - loadStartedAt);
+
+function renderLoadStat() {
+    const version = api.runtime?.getManifest?.().version ?? "?";
+    const total = marks.total ?? since();
+    ui.loadStat.textContent = `${version} · ${total}ms`;
+    ui.loadStat.classList.toggle("is-slow", total > 1000);
+    ui.loadStat.title = [
+        `State Mover ${version}`,
+        `find tab       ${marks.tab ?? "-"}ms`,
+        `saved keys     ${marks.selection ?? "-"}ms`,
+        `cached list    ${marks.cache ?? "-"}ms`,
+        `read the page  ${marks.page ?? "-"}ms`,
+        `total          ${total}ms`,
+        "",
+        "Reading the page means running a snippet inside it, so a busy page is the usual reason this is slow.",
+    ].join("\n");
+}
+
 function setBusy(busy) {
     ui.refresh.dataset.busy = String(busy);
     ui.refresh.textContent = busy ? "Refreshing…" : "Refresh";
@@ -260,50 +283,40 @@ function setListMessage(message) {
 // --- Last-seen key list, so reopening the popup paints before the page answers ---
 
 async function readKeyCache() {
-    const stored = await storageGet("local", KEY_CACHE_KEY);
-    return stored[KEY_CACHE_KEY]?.[state.origin] ?? null;
+    const cacheKey = KEY_CACHE_PREFIX + state.origin;
+    const stored = await storageGet("local", cacheKey);
+    return stored[cacheKey] ?? null;
 }
 
 async function writeKeyCache(collected) {
-    const stored = await storageGet("local", KEY_CACHE_KEY);
-    const cache = stored[KEY_CACHE_KEY] ?? {};
-    cache[state.origin] = {
-        local: collected.local.slice(0, KEY_CACHE_PER_ORIGIN),
-        session: collected.session.slice(0, KEY_CACHE_PER_ORIGIN),
-        at: Date.now(),
-    };
+    const cacheKey = KEY_CACHE_PREFIX + state.origin;
+    api.storage.local
+        .set({
+            [cacheKey]: {
+                local: collected.local.slice(0, KEY_CACHE_PER_ORIGIN),
+                session: collected.session.slice(0, KEY_CACHE_PER_ORIGIN),
+            },
+        })
+        .catch(() => {});
+    evictOldCaches();
+}
 
-    const origins = Object.keys(cache);
-    if (origins.length > KEY_CACHE_ORIGINS) {
-        origins
-            .sort((a, b) => (cache[a].at ?? 0) - (cache[b].at ?? 0))
-            .slice(0, origins.length - KEY_CACHE_ORIGINS)
-            .forEach((origin) => delete cache[origin]);
-    }
-    api.storage.local.set({ [KEY_CACHE_KEY]: cache }).catch(() => {});
+// The index is a list of origins, so pruning never has to load the lists.
+async function evictOldCaches() {
+    const stored = await storageGet("local", KEY_CACHE_INDEX);
+    const index = (stored[KEY_CACHE_INDEX] ?? []).filter((o) => o !== state.origin);
+    index.push(state.origin);
+
+    const stale = index.splice(0, Math.max(0, index.length - KEY_CACHE_ORIGINS));
+    if (stale.length) api.storage.local.remove(stale.map((o) => KEY_CACHE_PREFIX + o)).catch(() => {});
+    api.storage.local.set({ [KEY_CACHE_INDEX]: index }).catch(() => {});
 }
 
 // --- Selection persistence (per origin, with the pre-1.2 global list as the fallback) ---
 
-// Reads sync storage at most once ever, then records the result locally. Sync
-// storage is the slowest thing the popup can touch, and this only ever mattered
-// for upgrades from 1.1.
-async function legacyDefaults() {
-    const local = await storageGet("local", [MIGRATED_KEY]);
-    if (local[MIGRATED_KEY]) return local[MIGRATED_KEY];
-
-    const synced = await storageGet("sync", LEGACY_SYNC_KEYS);
-    const defaults = {
-        local: synced.stateMoverLocalKeys ?? synced.stateMoverKeys ?? [],
-        session: synced.stateMoverSessionKeys ?? [],
-    };
-    api.storage.local.set({ [MIGRATED_KEY]: defaults }).catch(() => {});
-    return defaults;
-}
-
 async function loadSelection() {
     const stored = await storageGet("local", ORIGIN_SELECTIONS_KEY);
-    const saved = stored[ORIGIN_SELECTIONS_KEY]?.[state.origin] ?? (await legacyDefaults());
+    const saved = stored[ORIGIN_SELECTIONS_KEY]?.[state.origin] ?? {};
     for (const area of AREAS) state.selected[area] = new Set(saved[area] ?? []);
 }
 
@@ -594,7 +607,9 @@ async function applySnapshot() {
 
 async function refreshKeys() {
     const generation = ++state.generation;
+    const injectedAt = performance.now();
     const collected = await runInPage(pageCollectKeys, [], TIMEOUT.collect, "listing keys");
+    marks.page = Math.round(performance.now() - injectedAt);
     if (generation !== state.generation) return; // superseded by a newer read
     if (!collected) throw new Error("The page returned nothing.");
 
@@ -626,6 +641,12 @@ function failureMessage(error) {
 }
 
 async function loadPage() {
+    if (!firstLoad) {
+        loadStartedAt = performance.now();
+        marks.tab = 0;
+    }
+    firstLoad = false;
+
     clearFatal();
     setNote(null);
     setBusy(true);
@@ -638,9 +659,11 @@ async function loadPage() {
     await loadSelection().catch(() => {
         toast("Could not restore your saved selection.", true);
     });
+    marks.selection = since();
 
     if (!state.liveLoaded) {
         const cached = await readKeyCache();
+        marks.cache = since();
         if (state.liveLoaded) {
             // the page answered while storage was being read
         } else if (cached) {
@@ -661,7 +684,9 @@ async function loadPage() {
         if (haveSomething) setNote(failureMessage(e));
         else fatal(failureMessage(e), { label: "Try again", run: loadPage });
     } finally {
+        marks.total = since();
         setBusy(false);
+        renderLoadStat();
         if (!ui.workspace.hidden) paintKeys();
     }
 }
@@ -687,6 +712,7 @@ async function init() {
         return;
     }
     state.tabId = tab.id;
+    marks.tab = since();
 
     if (!tab.url || BLOCKED_URL.test(tab.url)) {
         ui.origin.textContent = "unavailable";
