@@ -39,11 +39,26 @@
 
 body {
     width: 380px;
+    /* Browsers cap an extension popup at 600px tall. Staying inside that cap
+       and shrinking the key list is what keeps Export and Import on screen. */
+    max-height: 600px;
+    display: flex;
+    flex-direction: column;
     margin: 0;
-    padding: 0 14px 14px;
+    padding: 0 14px 12px;
     background: var(--bg);
     color: var(--text);
     font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, sans-serif;
+}
+
+/* Only the key list gives up height; everything else keeps its own. */
+.app-header, .banner, .tabs, .toolbar, .status-row, .list-note, .section { flex: none; }
+
+#workspace {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
 }
 
 /* --- Header --- */
@@ -52,11 +67,8 @@ body {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 12px 0 10px;
-    position: sticky;
-    top: 0;
+    padding: 11px 0 9px;
     background: var(--bg);
-    z-index: 2;
 }
 
 .app-logo { border-radius: 6px; flex: none; }
@@ -200,7 +212,9 @@ body {
 /* --- Key list --- */
 
 .key-list {
-    max-height: 220px;
+    flex: 1 1 auto;
+    min-height: 84px;
+    max-height: 320px;
     overflow-y: auto;
     overscroll-behavior: contain;
     border: 1px solid var(--border);
@@ -209,7 +223,11 @@ body {
     contain: content;
 }
 
-.key-row { border-bottom: 1px solid var(--border); }
+.key-row {
+    border-bottom: 1px solid var(--border);
+    content-visibility: auto;
+    contain-intrinsic-size: auto 33px;
+}
 .key-row:last-child { border-bottom: 0; }
 
 .key-head {
@@ -280,22 +298,52 @@ body {
 
 /* --- Summary + sections --- */
 
+.status-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 7px;
+}
+
 .summary {
-    margin: 8px 2px 0;
+    flex: 1;
+    min-width: 0;
+    margin: 0 0 0 2px;
     font-size: 11px;
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
 }
 
-.section { margin-top: 16px; }
+.refresh-btn { padding: 3px 7px; font-size: 11px; }
+.refresh-btn[data-busy="true"] { opacity: 0.55; pointer-events: none; }
 
-.section h2 {
-    margin: 0 0 7px;
+.list-note {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    margin: 5px 2px 0;
     font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: var(--text-muted);
+    color: var(--danger-text);
+}
+
+.list-note.is-plain { color: var(--text-muted); }
+
+.section {
+    margin-top: 11px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+}
+
+/* The button labels and the textarea placeholder already say what each
+   section is, so the headings only need to exist for screen readers. */
+.section h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
 .button-row { display: flex; gap: 8px; }
@@ -327,7 +375,7 @@ body {
 
 textarea {
     width: 100%;
-    height: 64px;
+    height: 54px;
     padding: 7px 9px;
     border: 1px solid var(--border);
     border-radius: 6px;
@@ -344,7 +392,7 @@ textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px;
     display: flex;
     align-items: center;
     gap: 6px;
-    margin: 7px 0 9px;
+    margin: 6px 0 8px;
     font-size: 12px;
     color: var(--text-muted);
     cursor: pointer;
@@ -358,7 +406,7 @@ textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px;
     position: fixed;
     left: 14px;
     right: 14px;
-    bottom: 12px;
+    bottom: 10px;
     padding: 9px 12px;
     border-radius: var(--radius);
     background: #1c1e24;

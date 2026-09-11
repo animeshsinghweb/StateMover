@@ -6,6 +6,9 @@ const api = globalThis.browser ?? globalThis.chrome;
 const MAGIC_KEY = "__localStorageTransfer__";
 const PAYLOAD_VERSION = 2;
 const ORIGIN_SELECTIONS_KEY = "stateMoverOriginSelections";
+const KEY_CACHE_KEY = "stateMoverKeyCache";
+const KEY_CACHE_ORIGINS = 25;
+const KEY_CACHE_PER_ORIGIN = 500;
 const MIGRATED_KEY = "stateMoverLegacyMigrated";
 const LEGACY_SYNC_KEYS = ["stateMoverKeys", "stateMoverLocalKeys", "stateMoverSessionKeys"];
 const AREAS = ["local", "session"];
@@ -42,6 +45,8 @@ const ui = {
     reload: el("reloadAfterImport"),
     loadFile: el("loadFileBtn"),
     fileInput: el("fileInput"),
+    listNote: el("listNote"),
+    refresh: el("refreshBtn"),
     toast: el("toast"),
 };
 
@@ -54,6 +59,8 @@ const state = {
     selected: { local: new Set(), session: new Set() },
     // Bumped on every reload so a slow reply cannot overwrite newer state.
     generation: 0,
+    // True once the page itself has answered, as opposed to the cached list.
+    liveLoaded: false,
 };
 
 // --- Injected page functions (serialised by executeScript, so no closures) ---
@@ -207,12 +214,73 @@ function clearFatal() {
     ui.workspace.hidden = false;
 }
 
+function setNote(message, plain = false) {
+    ui.listNote.textContent = "";
+    if (!message) {
+        ui.listNote.hidden = true;
+        return;
+    }
+
+    const text = document.createElement("span");
+    text.textContent = message;
+    ui.listNote.append(text);
+
+    if (!plain) {
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.className = "link-btn";
+        retry.textContent = "Retry";
+        retry.addEventListener("click", loadPage);
+        ui.listNote.append(retry);
+    }
+
+    ui.listNote.classList.toggle("is-plain", plain);
+    ui.listNote.hidden = false;
+}
+
+function setBusy(busy) {
+    ui.refresh.dataset.busy = String(busy);
+    ui.refresh.textContent = busy ? "Refreshing…" : "Refresh";
+}
+
+function paintKeys() {
+    renderCounts();
+    renderList();
+    renderSummary();
+}
+
 function setListMessage(message) {
     ui.list.textContent = "";
     const p = document.createElement("p");
     p.className = "empty";
     p.textContent = message;
     ui.list.append(p);
+}
+
+// --- Last-seen key list, so reopening the popup paints before the page answers ---
+
+async function readKeyCache() {
+    const stored = await storageGet("local", KEY_CACHE_KEY);
+    return stored[KEY_CACHE_KEY]?.[state.origin] ?? null;
+}
+
+async function writeKeyCache(collected) {
+    const stored = await storageGet("local", KEY_CACHE_KEY);
+    const cache = stored[KEY_CACHE_KEY] ?? {};
+    cache[state.origin] = {
+        local: collected.local.slice(0, KEY_CACHE_PER_ORIGIN),
+        session: collected.session.slice(0, KEY_CACHE_PER_ORIGIN),
+        at: Date.now(),
+    };
+
+    const origins = Object.keys(cache);
+    if (origins.length > KEY_CACHE_ORIGINS) {
+        origins
+            .sort((a, b) => (cache[a].at ?? 0) - (cache[b].at ?? 0))
+            .slice(0, origins.length - KEY_CACHE_ORIGINS)
+            .forEach((origin) => delete cache[origin]);
+    }
+    api.storage.local.set({ [KEY_CACHE_KEY]: cache }).catch(() => {});
 }
 
 // --- Selection persistence (per origin, with the pre-1.2 global list as the fallback) ---
@@ -532,9 +600,9 @@ async function refreshKeys() {
 
     state.keys.local = collected.local;
     state.keys.session = collected.session;
-    renderCounts();
-    renderList();
-    renderSummary();
+    state.liveLoaded = true;
+    writeKeyCache(collected);
+    paintKeys();
 }
 
 // Chromium unloads background tabs when memory is tight, which is exactly when
@@ -559,21 +627,43 @@ function failureMessage(error) {
 
 async function loadPage() {
     clearFatal();
-    setListMessage("Reading this page’s storage…");
+    setNote(null);
+    setBusy(true);
 
-    // The saved selection and the page read do not depend on each other.
-    const [selectionResult, keysResult] = await Promise.allSettled([loadSelection(), refreshKeys()]);
+    // Injecting into the page is the slow step by a wide margin, so start it
+    // before touching storage rather than after.
+    const live = refreshKeys();
+    live.catch(() => {});
 
-    if (keysResult.status === "rejected") {
-        fatal(failureMessage(keysResult.reason), { label: "Try again", run: loadPage });
-        return;
-    }
-    if (selectionResult.status === "rejected") {
+    await loadSelection().catch(() => {
         toast("Could not restore your saved selection.", true);
+    });
+
+    if (!state.liveLoaded) {
+        const cached = await readKeyCache();
+        if (state.liveLoaded) {
+            // the page answered while storage was being read
+        } else if (cached) {
+            state.keys.local = cached.local ?? [];
+            state.keys.session = cached.session ?? [];
+            paintKeys();
+            setNote("Showing the list from last time while the page responds.", true);
+        } else {
+            setListMessage("Reading this page’s storage…");
+        }
     }
-    // refreshKeys rendered before the selection landed, so paint it again.
-    renderList();
-    renderSummary();
+
+    try {
+        await live;
+        setNote(null);
+    } catch (e) {
+        const haveSomething = state.keys.local.length > 0 || state.keys.session.length > 0;
+        if (haveSomething) setNote(failureMessage(e));
+        else fatal(failureMessage(e), { label: "Try again", run: loadPage });
+    } finally {
+        setBusy(false);
+        if (!ui.workspace.hidden) paintKeys();
+    }
 }
 
 async function init() {
@@ -654,6 +744,7 @@ ui.selectNone.addEventListener("click", () => {
     renderSummary();
 });
 
+ui.refresh.addEventListener("click", loadPage);
 ui.copy.addEventListener("click", copySnapshot);
 ui.download.addEventListener("click", downloadSnapshot);
 ui.importBtn.addEventListener("click", applySnapshot);

@@ -109,7 +109,9 @@ the file picker greys them out, that is the reason.</p>
     <li><strong>None</strong> clears the current tab's selection.</li>
 </ul>
 
-<p>The running total under the list tells you how many keys are selected across both tabs and how large the snapshot will be.</p>
+<p>The running total under the list tells you how many keys are selected across both tabs and how large the snapshot will be. <strong>Refresh</strong> next to it re-reads the page, which is useful after the app has written something while the popup was open.</p>
+
+<p>The popup remembers the key list for each site, so reopening it paints straight away and refreshes in the background. While that is happening it says so under the list. If the page is too busy to answer, the remembered list stays on screen with a <strong>Retry</strong>, rather than the popup going blank.</p>
 
 <p>Your selection is saved automatically, per origin. Tick three keys on <code>app.staging.example.com</code> and they will still be ticked next time you open the popup there, without affecting what you picked on production.</p>
 </section>

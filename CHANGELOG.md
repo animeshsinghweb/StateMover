@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.2.2
+
+**The action buttons no longer sit below the fold.**
+
+- The popup is now a flex column capped at the 600px a browser allows, with the key list as the only part that scrolls. Apply snapshot used to be 53px past the bottom of the popup at every key count, so reaching it always meant scrolling; it is now always on screen, whether the page has 12 keys or 3000.
+- The Export and Import headings are visually gone and kept for screen readers, which gives the key list the space back.
+
+**Reopening the popup is no longer a wait.**
+
+- The key list for each site is remembered, so the popup paints immediately with the last list it saw and refreshes in place. On a busy page that answered in 930ms, the list is now on screen in 23ms.
+- Reading the page starts before anything touches storage, rather than after.
+- If the page never answers, the remembered list stays usable with a note and a Retry, instead of the whole popup being replaced by an error.
+- A Refresh button re-reads the page without closing and reopening the popup.
+
 ## 1.2.1
 
 **Fixes the popup hanging or coming up blank.**
