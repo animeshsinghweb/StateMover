@@ -3,15 +3,53 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>State Mover - move localStorage between environments</title>
-<meta name="description" content="A browser extension that copies selected localStorage and sessionStorage keys out of one page and applies them to another. No account, no server, no network calls.">
+<title>State Mover - copy localStorage between sites and environments</title>
+<meta name="description" content="Free browser extension to copy localStorage and sessionStorage from one site to another, or export it as Playwright storage state. For Chrome, Edge and Firefox. No account, no network calls.">
 <link rel="canonical" href="https://animeshsingh.in/StateMover/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="State Mover">
 <meta property="og:description" content="Copy selected localStorage and sessionStorage keys out of one page and apply them to another.">
 <meta property="og:url" content="https://animeshsingh.in/StateMover/">
 <meta property="og:image" content="https://animeshsingh.in/StateMover/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The State Mover popup listing localStorage keys with checkboxes">
 <meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "State Mover",
+  "url": "https://animeshsingh.in/StateMover/",
+  "description": "A free, open source browser extension that copies selected localStorage and sessionStorage keys out of one page and applies them to another, and exports Playwright storage state.",
+  "applicationCategory": "DeveloperApplication",
+  "applicationSubCategory": "Browser extension",
+  "operatingSystem": "Chrome, Edge, Firefox, Brave, Opera, Vivaldi",
+  "image": "https://animeshsingh.in/StateMover/assets/og.png",
+  "screenshot": [
+    "https://animeshsingh.in/StateMover/assets/store-1280.png",
+    "https://animeshsingh.in/StateMover/assets/store-import.png",
+    "https://animeshsingh.in/StateMover/assets/store-playwright.png"
+  ],
+  "license": "https://opensource.org/license/mit",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "author": {
+    "@type": "Person",
+    "name": "Animesh Singh",
+    "url": "https://animeshsingh.in/"
+  },
+  "sameAs": [
+    "https://github.com/animeshsinghweb/StateMover",
+    "https://addons.mozilla.org/firefox/addon/state-mover/",
+    "https://microsoftedge.microsoft.com/addons/detail/odlmljenncjojnfgemhfgbpcofpppakj"
+  ]
+}
+</script>
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -128,10 +166,15 @@
 <section id="install">
     <div class="wrap">
         <h2>Install</h2>
-        <p class="section-lede">
-            Not on the extension stores yet. Until it is, build from source. It
-            takes one command and there is no toolchain to install.
+        <p class="section-lede">Free from your browser's add-on store.</p>
+
+        <p>
+            <a class="btn" href="https://addons.mozilla.org/firefox/addon/state-mover/">Firefox Add-ons</a>
+            <a class="btn" href="https://microsoftedge.microsoft.com/addons/detail/odlmljenncjojnfgemhfgbpcofpppakj">Edge Add-ons</a>
         </p>
+
+        <h3>Or build it from source</h3>
+        <p>One command, and no toolchain to install.</p>
 
         <pre><code>git clone https://github.com/animeshsinghweb/StateMover.git
 cd StateMover

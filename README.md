@@ -78,8 +78,11 @@ browsers keep an unpacked extension until you remove it.
 
 ### From a store
 
-Not listed yet. Until then, build from source above, or grab a package from the
-[latest release](https://github.com/animeshsinghweb/StateMover/releases/latest).
+- [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/state-mover/)
+- [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/odlmljenncjojnfgemhfgbpcofpppakj)
+
+Packages for every version are on the
+[releases page](https://github.com/animeshsinghweb/StateMover/releases/latest).
 
 The project site has a longer [usage guide](https://animeshsingh.in/StateMover/guide.html), the
 [privacy policy](https://animeshsingh.in/StateMover/privacy.html) and the [terms](https://animeshsingh.in/StateMover/terms.html).

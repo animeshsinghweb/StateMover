@@ -1,0 +1,18 @@
+# State Mover
+
+> A free, open source (MIT) browser extension that copies selected localStorage and sessionStorage keys from one page and applies them to another. It also exports and imports localStorage as Playwright storage state files. Works in Chrome, Edge, Firefox, Brave, Opera and Vivaldi.
+
+Typical uses: moving a login token, feature flags or saved settings from staging to localhost; reproducing a bug with the same browser state; giving a Playwright test, or an agent using the Playwright MCP server, a known starting state.
+
+Limits: it does not read or write cookies or IndexedDB, Playwright files hold localStorage only, and it runs only when the user clicks it on an http or https page. It has no public API, no command line and no MCP server of its own. It makes no network requests.
+
+## Docs
+
+- [Guide](https://animeshsingh.in/StateMover/guide.html): install, pick keys, export, import, snapshot format, troubleshooting
+- [Privacy policy](https://animeshsingh.in/StateMover/privacy.html): what is read and what is stored on the device
+- [Source and issues](https://github.com/animeshsinghweb/StateMover)
+
+## Install
+
+- [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/state-mover/)
+- [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/odlmljenncjojnfgemhfgbpcofpppakj)
