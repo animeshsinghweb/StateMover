@@ -126,7 +126,7 @@ body {
     font-size: 11.5px;
     color: #6f6b83;
 }
-.frame iframe { display: block; width: 380px; height: 648px; border: 0; }
+.frame iframe { display: block; width: 380px; height: 600px; border: 0; }
 
 /* Short canvases - the OG card - need the whole popup to still fit. */
 @media (max-height: 700px) {
@@ -138,3 +138,18 @@ body {
     .points li { font-size: 16px; }
     .frame iframe { height: 500px; }
 }
+
+/* Promo tiles: the name and one line, readable at thumbnail size. */
+.tile { flex-direction: column; justify-content: center; align-items: center; gap: 0; padding: 0 28px; text-align: center; }
+.tile img { width: 72px; height: 72px; border-radius: 16px; }
+.tile h1 { margin: 14px 0 6px; font-size: 34px; letter-spacing: -0.025em; color: var(--ink); }
+.tile p { margin: 0; font-size: 17px; line-height: 1.4; color: var(--muted); }
+.stage.marquee .frame { align-self: flex-start; margin-top: 46px; }
+.stage.marquee { align-items: center; padding: 0 120px; justify-content: space-between; }
+.stage.marquee .copy { max-width: 640px; }
+.stage.marquee .copy h1 { font-size: 58px; }
+.stage.marquee .points { display: none; }
+.stage.marquee .copy p { margin: 0; font-size: 22px; }
+.stage.marquee .shot { align-self: flex-start; padding-top: 46px; }
+.stage.marquee .frame { margin-top: 0; }
+.stage.marquee .frame iframe { height: 600px; }

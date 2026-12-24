@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "State Mover",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Copy selected localStorage and sessionStorage keys out of one page and apply them to another.",
   "homepage_url": "https://animeshsingh.in/StateMover/",
   "permissions": [
@@ -29,7 +29,7 @@
   },
   "browser_specific_settings": {
     "gecko": {
-      "id": "state-mover@animeshsingh.in",
+      "id": "state-mover@animeshsinghweb.github.io",
       "strict_min_version": "142.0",
       "data_collection_permissions": {
         "required": [

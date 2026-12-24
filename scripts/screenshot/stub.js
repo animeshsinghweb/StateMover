@@ -52,3 +52,17 @@ globalThis.chrome = {
     },
   },
 };
+
+// Scenes for the store images, picked by the popup's URL hash.
+const SCENES = {
+  "#import": () => {
+    const box = document.getElementById("importData");
+    box.value = JSON.stringify({
+      __localStorageTransfer__: true, version: 2, origin: "https://staging.acme.test",
+      local: { "auth.session": "x", "feature-flags": "x", "ui.theme": "x" }, session: { "nav.scrollTop": "0" },
+    });
+    box.dispatchEvent(new Event("input"));
+  },
+  "#preview": () => document.querySelector('[data-key="feature-flags"] .key-peek').click(),
+};
+addEventListener("load", () => setTimeout(() => SCENES[location.hash]?.(), 300));
