@@ -3,7 +3,8 @@
 > The canonical, always-current version lives at
 > <https://animeshsingh.in/StateMover/privacy.html>.
 
-**State Mover** does not collect, transmit, sell, or share any data.
+**State Mover** works entirely inside your browser. It does not transmit, sell or
+share any data.
 
 ## What the extension reads
 
@@ -27,6 +28,16 @@ any values:
 In a private or incognito window, neither is stored. None of it ever leaves your
 browser.
 
+## Data types, as the extension stores name them
+
+The stores count data that never leaves the device. For State Mover:
+
+- **Website content:** the storage key names, sizes and values above.
+- **Authentication information:** only because a value you preview, export or
+  import can be a login token.
+- **Web history:** only the origins of sites where you ticked keys, plus the
+  recent sites held in memory. No page address, title or time of visit.
+
 ## What the extension sends
 
 Nothing. State Mover has no server, no analytics, no telemetry, no remote code,
@@ -47,4 +58,4 @@ Where they go from there is entirely up to you.
 
 Open an issue at <https://github.com/animeshsinghweb/StateMover/issues>.
 
-_Last updated: 24 December 2026._
+_Last updated: 25 December 2026._
