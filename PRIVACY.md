@@ -14,9 +14,18 @@ preview it, or when you export a snapshot that includes it.
 
 ## What the extension stores
 
-One thing, in your browser's own extension storage: the list of key names you
-ticked, grouped by site origin, so the popup can restore your selection next
-time. This never leaves your browser and contains no values - only key names.
+Two things, both in your browser's own extension storage, and neither containing
+any values:
+
+- **On disk:** the names of the keys you ticked, grouped by site origin, so the
+  popup can restore your selection next time. Unticking everything on a site
+  removes that site's record.
+- **In memory only:** the key names and sizes last seen on up to 25 recent
+  sites, so reopening the popup is instant. This is never written to disk and is
+  gone when the browser closes.
+
+In a private or incognito window, neither is stored. None of it ever leaves your
+browser.
 
 ## What the extension sends
 
@@ -32,11 +41,10 @@ Where they go from there is entirely up to you.
 | --- | --- |
 | `activeTab` | Temporary access to the tab you are on, granted only when you click the toolbar icon. |
 | `scripting` | Run the read/write snippet in that tab. |
-| `storage` | Save your per-origin key selection locally. |
-| `clipboardWrite` | Copy a snapshot to your clipboard. |
+| `storage` | Save your per-origin key selection, and keep recent key lists in memory. |
 
 ## Contact
 
 Open an issue at <https://github.com/animeshsinghweb/StateMover/issues>.
 
-_Last updated: 25 August 2026._
+_Last updated: 24 December 2026._

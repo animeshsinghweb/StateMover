@@ -31,7 +31,7 @@
 <main class="doc">
 <div class="wrap">
 <h1>Privacy Policy</h1>
-<p class="updated">Last updated 25 August 2026</p>
+<p class="updated">Last updated 24 December 2026</p>
 
 <div class="callout">
 <p><strong>The short version.</strong> State Mover collects nothing, transmits
@@ -52,8 +52,14 @@ analytics, no telemetry, no advertising and no third party of any kind.</p>
 <p>All of this happens inside your browser. Nothing is sent anywhere.</p>
 
 <h2>What the extension stores</h2>
-<p>Exactly one thing, in your browser's own extension storage: the list of key names you ticked, grouped by site origin, so your selection is still there next time you open the popup on that site.</p>
-<p>This record contains <strong>key names only, never values</strong>. It never leaves your browser. You can erase it at any time by removing the extension.</p>
+<p>Two things, both in your browser's own extension storage:</p>
+<ul>
+    <li><strong>On disk:</strong> the names of the keys you ticked, grouped by site origin, so your selection is still there next time you open the popup on that site.</li>
+    <li><strong>In memory only:</strong> the key names and sizes last seen on up to 25 recent sites, so reopening the popup is instant. This is never written to disk and is gone when the browser closes.</li>
+</ul>
+<p>Neither contains <strong>any values</strong>, and neither leaves your browser. In a private or incognito window, neither is stored at all.</p>
+<p>Unticking everything on a site removes that site's record. Removing the extension erases all of it.</p>
+<p>Versions 1.2.2 and 1.2.3 kept the recent key lists on disk. Version 1.3.0 deletes them the first time you open it.</p>
 
 <h2>What the extension sends</h2>
 <p>Nothing. State Mover declares no host permissions, ships no background service worker, loads no remote code and makes no network requests. There is no endpoint for it to talk to.</p>
@@ -66,12 +72,11 @@ analytics, no telemetry, no advertising and no third party of any kind.</p>
     <tbody>
         <tr><td><code>activeTab</code></td><td>Temporary access to the tab you are on, granted by the browser only when you click the toolbar icon, and revoked afterwards.</td></tr>
         <tr><td><code>scripting</code></td><td>Runs the small read/write snippet in that tab. It touches only the keys you selected.</td></tr>
-        <tr><td><code>storage</code></td><td>Saves your per-origin key selection locally.</td></tr>
-        <tr><td><code>clipboardWrite</code></td><td>Copies a snapshot to your clipboard when you press the button.</td></tr>
+        <tr><td><code>storage</code></td><td>Saves your per-origin key selection locally, and keeps recent key lists in memory.</td></tr>
     </tbody>
 </table>
 </div>
-<p>Notably absent: no <code>host_permissions</code>, no <code>tabs</code>, no <code>webRequest</code>, no <code>clipboardRead</code>, no <code>downloads</code>. State Mover cannot watch your browsing, read your clipboard, or see any page you have not explicitly pointed it at.</p>
+<p>Notably absent: no <code>host_permissions</code>, no <code>tabs</code>, no <code>webRequest</code>, no clipboard permissions, no <code>downloads</code>. State Mover cannot watch your browsing, read your clipboard, or see any page you have not explicitly pointed it at.</p>
 
 <h2>Sensitive data</h2>
 <p>Storage keys often hold session tokens and user profiles. State Mover treats them as opaque strings and never inspects, classifies, retains or transmits them. It has no concept of what any value means.</p>
@@ -84,7 +89,7 @@ analytics, no telemetry, no advertising and no third party of any kind.</p>
 <p>We do not sell, rent, trade or transfer any data to anyone, for any purpose. There is no data to sell. This includes the specific commitments the extension stores require: no use or transfer of user data for purposes unrelated to the extension's single purpose, and no use or transfer to determine creditworthiness or for lending purposes.</p>
 
 <h2>Your rights</h2>
-<p>Regulations such as the GDPR and CCPA give you rights of access, correction, deletion and portability over personal data a service holds about you. We hold none, so there is nothing to disclose, correct, export or erase on our side. The one local record described above is under your control and is removed when you uninstall the extension.</p>
+<p>Regulations such as the GDPR and CCPA give you rights of access, correction, deletion and portability over personal data a service holds about you. We hold none, so there is nothing to disclose, correct, export or erase on our side. The local records described above are under your control and are removed when you uninstall the extension.</p>
 
 <h2>Changes</h2>
 <p>If this policy ever changes, the revised version will be published on this page with an updated date, and the change will be recorded in the project's <a href="https://github.com/animeshsinghweb/StateMover/blob/main/CHANGELOG.md">changelog</a>. Material changes would accompany a new extension version.</p>

@@ -106,14 +106,14 @@ the file picker greys them out, that is the reason.</p>
 <ul>
     <li><strong>Filter</strong> narrows the list as you type. Handy on pages with a hundred keys, which is more common than you would think.</li>
     <li><strong>All</strong> ticks everything currently visible. With a filter active it ticks only the matches, so <code>auth</code> then <strong>All</strong> grabs every auth key and nothing else.</li>
-    <li><strong>None</strong> clears the current tab's selection.</li>
+    <li><strong>None</strong> is the reverse. With a filter active it unticks only the matches; without one it clears the current tab.</li>
 </ul>
 
 <p>The running total under the list tells you how many keys are selected across both tabs and how large the snapshot will be. <strong>Refresh</strong> next to it re-reads the page, which is useful after the app has written something while the popup was open.</p>
 
-<p>The popup remembers the key list for each site, so reopening it paints straight away and refreshes in the background. While that is happening it says so under the list. If the page is too busy to answer, the remembered list stays on screen with a <strong>Retry</strong>, rather than the popup going blank.</p>
+<p>The popup remembers the key list for each recent site until you close the browser, so reopening it paints straight away and refreshes in the background. While that is happening it says so under the list. If the page is too busy to answer, the remembered list stays on screen with a <strong>Retry</strong>, rather than the popup going blank.</p>
 
-<p>Your selection is saved automatically, per origin. Tick three keys on <code>app.staging.example.com</code> and they will still be ticked next time you open the popup there, without affecting what you picked on production.</p>
+<p>Your selection is saved automatically, per origin. Tick three keys on <code>app.staging.example.com</code> and they will still be ticked next time you open the popup there, without affecting what you picked on production. In a private window nothing is saved.</p>
 </section>
 
 <section id="preview">
@@ -131,21 +131,36 @@ the file picker greys them out, that is the reason.</p>
 
 <ul>
     <li><strong>Copy snapshot</strong> puts the JSON on your clipboard and tells you how large it was.</li>
-    <li><strong>Download .json</strong> saves it as <code>state-mover-&lt;host&gt;-&lt;timestamp&gt;.json</code>, which is useful when you want to keep a known-good state around rather than paste it straight away.</li>
+    <li><strong>Download</strong> saves it as <code>state-mover-&lt;host&gt;-&lt;timestamp&gt;.json</code>, which is useful when you want to keep a known-good state around rather than paste it straight away.</li>
+    <li><strong>Playwright</strong> saves the ticked <code>localStorage</code> keys in the <a href="https://playwright.dev/docs/auth">storage state</a> format Playwright reads.</li>
 </ul>
+
+<h3 id="playwright">Starting a test or a browser agent from your state</h3>
+<p>The Playwright file lets a test, or an AI agent driving a browser through the Playwright MCP server, begin with the state you already have:</p>
+
+<pre><code>// Playwright test
+test.use({ storageState: 'state.json' });
+
+# Playwright MCP server
+npx @playwright/mcp@latest --isolated --storage-state=/absolute/path/state.json</code></pre>
+
+<p>The format has no place for <code>sessionStorage</code>, so those keys are left out. State Mover does not read cookies either, so a site that signs you in with a cookie will still ask you to sign in.</p>
 </section>
 
 <section id="import">
 <h2>6. Importing</h2>
 
-<p>Switch to the target tab and open the popup there. Paste the snapshot into the import box, or use <strong>Load file...</strong> to pick a downloaded <code>.json</code>.</p>
+<p>Switch to the target tab and open the popup there. Paste the snapshot into the import box, or use <strong>Load file...</strong> to pick a downloaded <code>.json</code>. A Playwright storage state file works too: State Mover takes the <code>localStorage</code> for the site you are on, or the only site in the file, and ignores its cookies.</p>
+
+<p>A line under the box says how many keys are coming in, how many replace something already on the page, and where they came from, before you apply anything.</p>
 
 <p><strong>Apply snapshot</strong> writes the values. With <strong>Reload the page after import</strong> ticked, which it is by default, the tab refreshes so the app picks up the new state immediately. Untick it if you would rather reload yourself, or if you want to import into several storages before refreshing.</p>
 
 <div class="callout">
 <p>Import writes whatever the snapshot contains. It does not clear anything first,
 so existing keys not present in the snapshot are left alone, and keys that are
-present get overwritten.</p>
+present get overwritten. If the page runs out of space part way through, every
+key is put back the way it was.</p>
 </div>
 </section>
 
@@ -180,7 +195,7 @@ present get overwritten.</p>
 <p>The page genuinely has no keys in that storage, or it was still loading when you opened the popup. Close and reopen the popup to re-read.</p>
 
 <h3>"Storage quota exceeded"</h3>
-<p>The target origin is at its storage limit, usually around 5 MB per origin. Clear some keys on the target and apply again.</p>
+<p>The target origin is at its storage limit, usually around 5 MB per origin. Nothing was changed. Clear some keys on the target and apply again.</p>
 
 <h3>The app still shows the old state after import</h3>
 <p>Reload the page. If you unticked the reload option, nothing has told the app that storage changed. Some apps also cache state in memory at startup, in which case a hard reload helps.</p>
@@ -204,7 +219,8 @@ present get overwritten.</p>
 <p>Session tokens are the most useful thing to move and the most sensitive. A snapshot containing one is, for practical purposes, a copy of that session.</p>
 
 <ul>
-    <li>Treat a downloaded snapshot the way you would treat a password. Do not commit one to a repository or paste it into a shared channel.</li>
+    <li>Treat a downloaded snapshot the way you would treat a password. Do not commit one to a repository or paste it into a shared channel or an AI chat.</li>
+    <li>Handing a snapshot to a browser agent hands it that session. Prefer a test account, and tick only the keys it needs.</li>
     <li>Applying a production token to a local build gives that build production access. That is often exactly what you want, and occasionally exactly what you do not.</li>
     <li>Clear the import box when you are done if you are screen sharing.</li>
 </ul>

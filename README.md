@@ -31,7 +31,10 @@ State Mover does that, and nothing else.
 - **Peek before you copy** - expand any key to see its value, pretty-printed if it is JSON.
 - **Selections remember the origin** - the keys you tick on `app.staging.example.com` stay ticked the next time you open the popup there.
 - **Copy or download** - put a snapshot on the clipboard, or save it as a timestamped `.json` file.
-- **Import with an optional reload** - apply a snapshot and refresh the tab in one action.
+- **Playwright storage state** - export ticked `localStorage` keys for Playwright tests and browser agents, and import those files too.
+- **See an import before it happens** - how many keys, how many get replaced, and where they came from.
+- **All-or-nothing import** - if the page runs out of space, every key is put back. Optionally reloads the tab after.
+- **Leaves no trace in private windows** - nothing is remembered there.
 - **Reads nothing you did not select** - key names and sizes are listed; values are only fetched when you expand a row or export.
 - **Light and dark** - follows the browser theme.
 
@@ -85,7 +88,7 @@ The project site has a longer [usage guide](https://animeshsingh.in/StateMover/g
 
 1. Open the tab whose storage you want to copy and click the State Mover icon.
 2. Tick the keys you need, in the `localStorage` and/or `sessionStorage` tab.
-3. **Copy snapshot** (or **Download .json**).
+3. **Copy snapshot** (or **Download**).
 4. Switch to the target tab, open State Mover, paste into the import box, and hit **Apply snapshot**.
 
 The popup runs a short script in the active tab to read and write storage. That
@@ -97,8 +100,7 @@ script only ever touches the keys you selected.
 | --- | --- |
 | `activeTab` | Grants access to the current tab only, only while the popup is open, only after you click the toolbar icon. |
 | `scripting` | Runs the read/write snippet in that tab. |
-| `storage` | Remembers which keys you ticked, per origin. |
-| `clipboardWrite` | Puts the snapshot on your clipboard. |
+| `storage` | Remembers which keys you ticked, per origin, and keeps recent key lists in memory. |
 
 There is no host permission, no background service worker, and no network
 access. Nothing leaves your machine - see the [privacy policy](https://animeshsingh.in/StateMover/privacy.html).
@@ -119,6 +121,12 @@ access. Nothing leaves your machine - see the [privacy policy](https://animeshsi
 Values are stored exactly as the browser stores them: strings. Snapshots written
 by version 1.1 - which put `localStorage` values in a flat `data` field - still
 import correctly.
+
+**Playwright** exports `localStorage` as a
+[storage state](https://playwright.dev/docs/auth) file, usable as `storageState`
+in a test or with `--storage-state` on the Playwright MCP server. That format
+cannot hold `sessionStorage`, and State Mover never reads cookies, so
+cookie-based logins do not carry over.
 
 ## Build from source
 

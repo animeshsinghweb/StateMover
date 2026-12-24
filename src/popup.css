@@ -356,6 +356,17 @@ body {
     white-space: nowrap;
 }
 
+.import-note {
+    margin: 3px 2px 0;
+    font-size: 11px;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.import-note.is-error { color: var(--danger-text); }
+
 .button-row { display: flex; gap: 8px; }
 
 .btn {
@@ -424,6 +435,8 @@ textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px;
     font-size: 12px;
     box-shadow: 0 6px 20px rgb(0 0 0 / 0.28);
     animation: toast-in 140ms ease-out;
+    /* It overlaps the import buttons, which have to stay clickable. */
+    pointer-events: none;
 }
 
 .toast.is-error { background: #b3261e; }

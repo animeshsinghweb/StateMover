@@ -16,6 +16,9 @@ const AREAS = ["local", "session"];
 // all. Every call is bounded so the popup reports instead of hanging.
 const TIMEOUT = { collect: 4000, values: 8000, write: 8000, storage: 2500 };
 
+// Longer values are cut in the preview only; exports always carry the whole value.
+const MAX_PREVIEW = 20_000;
+
 // Above this, building a row per key costs more than it returns. Filtering
 // still reaches everything.
 const MAX_ROWS = 400;
@@ -39,7 +42,9 @@ const ui = {
     summary: el("selectionSummary"),
     copy: el("copyBtn"),
     download: el("downloadBtn"),
+    playwright: el("playwrightBtn"),
     importData: el("importData"),
+    importNote: el("importNote"),
     importBtn: el("importBtn"),
     reload: el("reloadAfterImport"),
     loadFile: el("loadFileBtn"),
@@ -53,6 +58,8 @@ const ui = {
 const state = {
     tabId: null,
     origin: "",
+    // Private windows leave no trace, so nothing about them is stored.
+    incognito: false,
     area: "local",
     filter: "",
     keys: { local: [], session: [] },
@@ -61,6 +68,7 @@ const state = {
     generation: 0,
     // True once the page itself has answered, as opposed to the cached list.
     liveLoaded: false,
+    selectionLoaded: false,
 };
 
 // --- Injected page functions (serialised by executeScript, so no closures) ---
@@ -92,8 +100,10 @@ function pageCollectKeys() {
 }
 
 function pageReadValues(localKeys, sessionKeys) {
-    const grab = (store, names) => {
+    const grab = (getStore, names) => {
         const out = {};
+        if (!names.length) return out;
+        const store = getStore();
         for (const name of names) {
             try {
                 const value = store.getItem(name);
@@ -105,24 +115,33 @@ function pageReadValues(localKeys, sessionKeys) {
         return out;
     };
     return {
-        local: grab(localStorage, localKeys),
-        session: grab(sessionStorage, sessionKeys),
+        local: grab(() => localStorage, localKeys),
+        session: grab(() => sessionStorage, sessionKeys),
     };
 }
 
 function pageWriteValues(localEntries, sessionEntries) {
-    const put = (store, entries) => {
-        let written = 0;
+    const undo = [];
+    const put = (getStore, entries) => {
+        if (!entries.length) return 0;
+        const store = getStore();
         for (const [name, value] of entries) {
+            undo.push([store, name, store.getItem(name)]);
             store.setItem(name, value);
-            written++;
         }
-        return written;
+        return entries.length;
     };
     try {
-        return { local: put(localStorage, localEntries), session: put(sessionStorage, sessionEntries) };
+        return {
+            local: put(() => localStorage, localEntries),
+            session: put(() => sessionStorage, sessionEntries),
+        };
     } catch (e) {
-        return { error: e && e.name === "QuotaExceededError" ? "Storage quota exceeded." : String(e) };
+        // Free the space first, or restoring the old values can hit the quota too.
+        for (const [store, name] of undo) store.removeItem(name);
+        for (const [store, name, old] of undo) if (old !== null) store.setItem(name, old);
+        const reason = e && e.name === "QuotaExceededError" ? "Storage quota exceeded." : String(e);
+        return { error: `${reason} Nothing was changed.` };
     }
 }
 
@@ -154,8 +173,7 @@ async function runInPage(func, args = [], ms = TIMEOUT.values, what = "reading s
     return results?.[0]?.result;
 }
 
-// Storage is normally instant, but sync storage can stall on a slow profile.
-// Nothing here is worth blocking the popup for.
+// Nothing kept in extension storage is worth blocking the popup for.
 async function storageGet(area, keys, fallback = {}) {
     try {
         return await withTimeout(api.storage[area].get(keys), TIMEOUT.storage, `${area} storage`);
@@ -270,9 +288,11 @@ function paintKeys() {
     renderCounts();
     renderList();
     renderSummary();
+    renderImportNote();
 }
 
 function setListMessage(message) {
+    paintedRows = null;
     ui.list.textContent = "";
     const p = document.createElement("p");
     p.className = "empty";
@@ -281,54 +301,76 @@ function setListMessage(message) {
 }
 
 // --- Last-seen key list, so reopening the popup paints before the page answers ---
+// Session storage lives in memory: the list never reaches the disk and is gone
+// when the browser closes.
 
 async function readKeyCache() {
     const cacheKey = KEY_CACHE_PREFIX + state.origin;
-    const stored = await storageGet("local", cacheKey);
+    const stored = await storageGet("session", cacheKey);
     return stored[cacheKey] ?? null;
 }
 
-async function writeKeyCache(collected) {
-    const cacheKey = KEY_CACHE_PREFIX + state.origin;
-    api.storage.local
-        .set({
-            [cacheKey]: {
-                local: collected.local.slice(0, KEY_CACHE_PER_ORIGIN),
-                session: collected.session.slice(0, KEY_CACHE_PER_ORIGIN),
-            },
-        })
-        .catch(() => {});
+function storageWrite(area, method, arg) {
+    // A failed write costs a remembered list or tick, never the current action.
+    Promise.resolve(api.storage[area][method](arg)).catch(() => {});
+}
+
+function writeKeyCache(collected) {
+    if (state.incognito) return;
+    storageWrite("session", "set", {
+        [KEY_CACHE_PREFIX + state.origin]: {
+            local: collected.local.slice(0, KEY_CACHE_PER_ORIGIN),
+            session: collected.session.slice(0, KEY_CACHE_PER_ORIGIN),
+        },
+    });
     evictOldCaches();
 }
 
 // The index is a list of origins, so pruning never has to load the lists.
 async function evictOldCaches() {
-    const stored = await storageGet("local", KEY_CACHE_INDEX);
+    const stored = await storageGet("session", KEY_CACHE_INDEX);
     const index = (stored[KEY_CACHE_INDEX] ?? []).filter((o) => o !== state.origin);
     index.push(state.origin);
 
     const stale = index.splice(0, Math.max(0, index.length - KEY_CACHE_ORIGINS));
-    if (stale.length) api.storage.local.remove(stale.map((o) => KEY_CACHE_PREFIX + o)).catch(() => {});
-    api.storage.local.set({ [KEY_CACHE_INDEX]: index }).catch(() => {});
+    if (stale.length) storageWrite("session", "remove", stale.map((o) => KEY_CACHE_PREFIX + o));
+    storageWrite("session", "set", { [KEY_CACHE_INDEX]: index });
 }
 
-// --- Selection persistence (per origin, with the pre-1.2 global list as the fallback) ---
+// 1.2.2 and 1.2.3 kept these lists on disk.
+async function removeDiskCaches() {
+    const stored = await storageGet("local", KEY_CACHE_INDEX);
+    const index = stored[KEY_CACHE_INDEX];
+    if (index) storageWrite("local", "remove", [KEY_CACHE_INDEX, ...index.map((o) => KEY_CACHE_PREFIX + o)]);
+}
+
+// --- Selection persistence, per origin ---
 
 async function loadSelection() {
+    // After the first read the popup itself is the source of truth.
+    if (state.selectionLoaded || state.incognito) return;
     const stored = await storageGet("local", ORIGIN_SELECTIONS_KEY);
     const saved = stored[ORIGIN_SELECTIONS_KEY]?.[state.origin] ?? {};
-    for (const area of AREAS) state.selected[area] = new Set(saved[area] ?? []);
+    for (const area of AREAS) for (const name of saved[area] ?? []) state.selected[area].add(name);
+    state.selectionLoaded = true;
 }
 
-let saveTimer;
+// Saves run one at a time, so quick successive ticks cannot land out of order.
+let saving = Promise.resolve();
 function saveSelection() {
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(async () => {
-        const stored = await storageGet("local", ORIGIN_SELECTIONS_KEY);
-        const map = stored[ORIGIN_SELECTIONS_KEY] ?? {};
-        map[state.origin] = { local: [...state.selected.local], session: [...state.selected.session] };
-        api.storage.local.set({ [ORIGIN_SELECTIONS_KEY]: map }).catch(() => {});
-    }, 250);
+    if (state.incognito) return;
+    saving = saving.then(writeSelection).catch(() => {});
+}
+
+async function writeSelection() {
+    // No fallback here: writing back over a failed read would drop every other site.
+    const stored = await withTimeout(api.storage.local.get(ORIGIN_SELECTIONS_KEY), TIMEOUT.storage, "local storage");
+    const map = stored[ORIGIN_SELECTIONS_KEY] ?? {};
+    const local = [...state.selected.local];
+    const session = [...state.selected.session];
+    if (local.length || session.length) map[state.origin] = { local, session };
+    else delete map[state.origin];
+    await api.storage.local.set({ [ORIGIN_SELECTIONS_KEY]: map });
 }
 
 // --- Rendering ---
@@ -339,8 +381,20 @@ function visibleKeys() {
     return needle ? all.filter((k) => k.name.toLowerCase().includes(needle)) : all;
 }
 
+// What the list currently shows, so a refresh that changes nothing keeps the
+// scroll position and any expanded value.
+let paintedRows = null;
+
 function renderList() {
     const rows = visibleKeys();
+    const signature = JSON.stringify([state.area, rows]);
+    if (rows.length && signature === paintedRows) {
+        const selected = state.selected[state.area];
+        for (const row of ui.list.querySelectorAll(".key-row")) {
+            row.querySelector("input").checked = selected.has(row.dataset.key);
+        }
+        return;
+    }
     ui.list.textContent = "";
 
     if (!rows.length) {
@@ -397,6 +451,7 @@ function renderList() {
         note.textContent = `Showing the first ${MAX_ROWS} of ${rows.length}. Filter to narrow the list.`;
         ui.list.append(note);
     }
+    paintedRows = signature;
 }
 
 // One listener for the whole list rather than four per row, so re-rendering on
@@ -435,9 +490,14 @@ async function togglePeek(row, peek, name) {
     peek.setAttribute("aria-expanded", "true");
 
     try {
-        const args = state.area === "local" ? [[name], []] : [[], [name]];
+        const area = state.area;
+        const args = area === "local" ? [[name], []] : [[], [name]];
         const values = await runInPage(pageReadValues, args, TIMEOUT.values, "reading a value");
-        pre.textContent = prettify(values?.[state.area]?.[name] ?? "(not readable)");
+        const text = prettify(values?.[area]?.[name] ?? "(not readable)");
+        pre.textContent =
+            text.length > MAX_PREVIEW
+                ? `${text.slice(0, MAX_PREVIEW)}\n\n(preview cut here - exports include the whole value)`
+                : text;
     } catch (e) {
         pre.textContent = e instanceof TimeoutError ? "(the page did not respond)" : "(could not read this key)";
     }
@@ -471,9 +531,13 @@ function renderSummary() {
     const { count, bytes } = selectedBytes();
     ui.summary.textContent = count
         ? `${count} key${count === 1 ? "" : "s"} selected · ${formatBytes(bytes)}`
-        : "No keys selected.";
+        : state.incognito
+          ? "Private window: ticks are not saved."
+          : "Your ticks are saved on this device only.";
     ui.copy.disabled = count === 0;
     ui.download.disabled = count === 0;
+    // Playwright's format has no place for sessionStorage.
+    ui.playwright.disabled = !state.keys.local.some(({ name }) => state.selected.local.has(name));
 }
 
 function renderCounts() {
@@ -493,13 +557,17 @@ function setArea(area) {
 
 // --- Export / import ---
 
-async function buildSnapshot() {
-    const values = await runInPage(
+function readSelected() {
+    return runInPage(
         pageReadValues,
         [[...state.selected.local], [...state.selected.session]],
         TIMEOUT.values,
         "reading the selected keys",
     );
+}
+
+async function buildSnapshot() {
+    const values = await readSelected();
     return JSON.stringify({
         [MAGIC_KEY]: true,
         version: PAYLOAD_VERSION,
@@ -513,9 +581,14 @@ async function buildSnapshot() {
 async function copySnapshot() {
     ui.copy.disabled = true;
     try {
-        const json = await buildSnapshot();
-        await navigator.clipboard.writeText(json);
-        toast(`Copied ${formatBytes(new TextEncoder().encode(json).length)} to the clipboard.`);
+        // The write has to start inside the click, before the page has answered,
+        // or a slow page outlasts the permission the click gives.
+        const blob = buildSnapshot().then((json) => new Blob([json], { type: "text/plain" }));
+        const [{ size }] = await Promise.all([
+            blob,
+            navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]),
+        ]);
+        toast(`Copied ${formatBytes(size)} to the clipboard.`);
     } catch (e) {
         toast(`Export failed. ${e.message}`, true);
     } finally {
@@ -523,19 +596,42 @@ async function copySnapshot() {
     }
 }
 
+function saveFile(json, suffix) {
+    const host = state.origin.replace(/^https?:\/\//, "").replace(/[^a-z0-9.-]/gi, "-");
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+    const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `state-mover-${host}-${stamp}${suffix}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 async function downloadSnapshot() {
     ui.download.disabled = true;
     try {
-        const json = await buildSnapshot();
-        const host = state.origin.replace(/^https?:\/\//, "").replace(/[^a-z0-9.-]/gi, "-");
-        const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-        const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `state-mover-${host}-${stamp}.json`;
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 10_000);
+        saveFile(await buildSnapshot(), "");
         toast("Snapshot downloaded.");
+    } catch (e) {
+        toast(`Download failed. ${e.message}`, true);
+    } finally {
+        renderSummary();
+    }
+}
+
+// https://playwright.dev/docs/api/class-browsercontext#browser-context-storage-state
+async function downloadPlaywright() {
+    ui.playwright.disabled = true;
+    try {
+        const values = await readSelected();
+        const localStorage = Object.entries(values?.local ?? {}).map(([name, value]) => ({ name, value }));
+        const file = { cookies: [], origins: [{ origin: state.origin, localStorage }] };
+        saveFile(JSON.stringify(file, null, 2), "-playwright");
+        toast(
+            state.selected.session.size
+                ? "Downloaded. Playwright files hold localStorage only, so sessionStorage keys were left out."
+                : "Playwright storage state downloaded.",
+        );
     } catch (e) {
         toast(`Download failed. ${e.message}`, true);
     } finally {
@@ -552,6 +648,8 @@ function parseSnapshot(text) {
     }
     if (!payload || typeof payload !== "object") throw new Error("That snapshot is not an object.");
 
+    if (Array.isArray(payload.origins)) return parsePlaywright(payload.origins);
+
     const local = {};
     const session = {};
     // v1 snapshots stored localStorage values in a flat `data` field.
@@ -561,7 +659,48 @@ function parseSnapshot(text) {
     if (!payload[MAGIC_KEY] && !Object.keys(local).length && !Object.keys(session).length) {
         throw new Error("No State Mover data found in that snapshot.");
     }
-    return { local, session };
+    return { local, session, origin: typeof payload.origin === "string" ? payload.origin : "" };
+}
+
+function parsePlaywright(origins) {
+    // A file can cover several sites. Mixing their keys together is never right.
+    const match = origins.find((o) => o?.origin === state.origin) ?? (origins.length === 1 ? origins[0] : null);
+    if (!match) {
+        throw new Error(
+            origins.length
+                ? `That file covers ${origins.length} sites, and this page is not one of them.`
+                : "That file has no localStorage in it. State Mover does not import cookies.",
+        );
+    }
+    const entries = Array.isArray(match.localStorage) ? match.localStorage : [];
+    const local = pickStrings(Object.fromEntries(entries.map((e) => [e?.name, e?.value])));
+    return { local, session: {}, origin: String(match.origin ?? "") };
+}
+
+// Says what Apply is about to do, before it does it.
+function renderImportNote() {
+    const text = ui.importData.value.trim();
+    ui.importNote.hidden = !text;
+    if (!text) return;
+
+    let message;
+    let isError = false;
+    try {
+        const incoming = parseSnapshot(text);
+        const total = Object.keys(incoming.local).length + Object.keys(incoming.session).length;
+        const replaced = AREAS.reduce(
+            (n, area) => n + state.keys[area].filter(({ name }) => Object.hasOwn(incoming[area], name)).length,
+            0,
+        );
+        const from = incoming.origin ? `, from ${incoming.origin.replace(/^https?:\/\//, "")}` : "";
+        message = `${total} key${total === 1 ? "" : "s"}, ${replaced || "none"} replacing existing${from}`;
+    } catch (e) {
+        message = e.message;
+        isError = true;
+    }
+    ui.importNote.textContent = message;
+    ui.importNote.title = message;
+    ui.importNote.classList.toggle("is-error", isError);
 }
 
 function pickStrings(obj) {
@@ -597,7 +736,12 @@ async function applySnapshot() {
             await refreshKeys();
         }
     } catch (e) {
-        toast(e.message, true);
+        toast(
+            e instanceof TimeoutError
+                ? "The page did not respond in time. The snapshot may still apply once it does, so check before trying again."
+                : e.message,
+            true,
+        );
     } finally {
         ui.importBtn.disabled = false;
     }
@@ -656,13 +800,12 @@ async function loadPage() {
     const live = refreshKeys();
     live.catch(() => {});
 
-    await loadSelection().catch(() => {
-        toast("Could not restore your saved selection.", true);
-    });
+    const cache = state.liveLoaded ? null : readKeyCache();
+    await loadSelection();
     marks.selection = since();
 
     if (!state.liveLoaded) {
-        const cached = await readKeyCache();
+        const cached = await cache;
         marks.cache = since();
         if (state.liveLoaded) {
             // the page answered while storage was being read
@@ -694,6 +837,7 @@ async function loadPage() {
 async function init() {
     ui.copy.disabled = true;
     ui.download.disabled = true;
+    ui.playwright.disabled = true;
 
     let tab;
     try {
@@ -712,6 +856,7 @@ async function init() {
         return;
     }
     state.tabId = tab.id;
+    state.incognito = tab.incognito === true;
     marks.tab = since();
 
     if (!tab.url || BLOCKED_URL.test(tab.url)) {
@@ -742,6 +887,7 @@ async function init() {
     }
 
     await loadPage();
+    removeDiskCaches();
 }
 
 ui.tabLocal.addEventListener("click", () => setArea("local"));
@@ -764,15 +910,23 @@ ui.selectAll.addEventListener("click", () => {
 });
 
 ui.selectNone.addEventListener("click", () => {
-    state.selected[state.area].clear();
+    for (const { name } of visibleKeys()) state.selected[state.area].delete(name);
+    // Without a filter, also drop ticks for keys the page no longer has.
+    if (!state.filter) state.selected[state.area].clear();
     saveSelection();
     renderList();
     renderSummary();
 });
 
-ui.refresh.addEventListener("click", loadPage);
+ui.refresh.addEventListener("click", () => {
+    // An expanded value may have changed, so an explicit refresh redraws.
+    paintedRows = null;
+    loadPage();
+});
 ui.copy.addEventListener("click", copySnapshot);
 ui.download.addEventListener("click", downloadSnapshot);
+ui.playwright.addEventListener("click", downloadPlaywright);
+ui.importData.addEventListener("input", renderImportNote);
 ui.importBtn.addEventListener("click", applySnapshot);
 ui.loadFile.addEventListener("click", () => ui.fileInput.click());
 
@@ -781,6 +935,7 @@ ui.fileInput.addEventListener("change", async () => {
     if (!file) return;
     try {
         ui.importData.value = await file.text();
+        renderImportNote();
         toast(`Loaded ${file.name}.`);
     } catch {
         toast("Could not read that file.", true);

@@ -25,7 +25,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 # A copy of the popup with the demo API stubbed in ahead of popup.js.
 cp -R "$ROOT/src" "$ROOT/icons" "$TMP/"
-cp "$SRC/stub.js" "$TMP/src/stub.js"
+VERSION="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["version"])' "$ROOT/manifest.json")"
+sed "s|VERSION|$VERSION|" "$SRC/stub.js" > "$TMP/src/stub.js"
 python3 - "$TMP/src/popup.html" <<'PY'
 import sys
 p = sys.argv[1]

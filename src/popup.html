@@ -45,13 +45,15 @@
             <h2>Export</h2>
             <div class="button-row">
                 <button id="copyBtn" class="btn btn-primary" type="button">Copy snapshot</button>
-                <button id="downloadBtn" class="btn" type="button">Download .json</button>
+                <button id="downloadBtn" class="btn" type="button">Download</button>
+                <button id="playwrightBtn" class="btn" type="button" title="Download the ticked localStorage keys as a Playwright storageState file, for tests and browser agents">Playwright</button>
             </div>
         </section>
 
         <section class="section">
             <h2>Import</h2>
-            <textarea id="importData" placeholder="Paste a State Mover snapshot here, or load a .json file." spellcheck="false"></textarea>
+            <textarea id="importData" placeholder="Paste a snapshot or Playwright storage state, or load a .json file." aria-label="Snapshot to import" aria-describedby="importNote" spellcheck="false"></textarea>
+            <p id="importNote" class="import-note" role="status" hidden></p>
             <label class="checkbox-row">
                 <input id="reloadAfterImport" type="checkbox" checked>
                 <span>Reload the page after import</span>

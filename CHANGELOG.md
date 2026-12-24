@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.3.0
+
+**Privacy**
+
+- The remembered key lists that make reopening instant are now held in memory and disappear when the browser closes. 1.2.2 and 1.2.3 wrote them to disk, which the privacy policy did not say. The old lists are deleted the first time 1.3.0 opens, and the policy now describes both kinds of storage.
+- Nothing is stored in private or incognito windows.
+- Unticking everything on a site removes that site's saved record.
+- The `clipboardWrite` permission is gone, and with it the "Modify data you copy and paste" install warning. Copy works as before, including on a page that takes several seconds to answer.
+
+**Added**
+
+- Export and import of Playwright storage state files, for tests and browser agents. `localStorage` only: the format has no `sessionStorage`, and State Mover does not read cookies.
+- A line under the import box says how many keys are coming in, how many replace existing ones, and where they came from.
+
+**Fixed**
+
+- An import that ran out of space left the page half changed. It now puts every key back.
+- A tick made just before closing the popup was lost.
+- **None** cleared ticks hidden by the filter. It now matches **All** and only touches what is listed.
+- Messages at the bottom of the popup blocked clicks on the import buttons under them.
+- Refreshing an unchanged page keeps the scroll position while the list updates.
+- Previews of very large values are cut at 20,000 characters, so opening one no longer stalls the popup. Exports are never cut.
+
 ## 1.2.3
 
 **Removes the stall that made the popup take seconds to show anything.**

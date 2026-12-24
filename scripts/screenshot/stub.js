@@ -19,12 +19,13 @@ const store = { local: new Map(LOCAL), session: new Map(SESSION) };
 const PRESELECTED = ["auth.session", "currentUser", "feature-flags"];
 
 globalThis.chrome = {
+  runtime: { getManifest: () => ({ version: "VERSION" }) },
   tabs: {
     query: async () => [{ id: 1, url: "https://app.acme.test/dashboard" }],
     reload: async () => {},
   },
   storage: {
-    sync: { get: async () => ({}) },
+    session: { get: async () => ({}), set: async () => {} },
     local: {
       get: async () => ({
         stateMoverOriginSelections: {
